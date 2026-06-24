@@ -1,8 +1,8 @@
 import json
-import re
 from dataclasses import dataclass, field, replace
 
 from sera.harness.schema import SURFACES
+from sera.jsonx import extract_json_object
 
 
 @dataclass
@@ -19,10 +19,7 @@ def apply_edit(harness, edit) -> object:
 
 
 def parse_edit(raw: str) -> HarnessEdit:
-    match = re.search(r"\{.*\}", raw, re.DOTALL)
-    if not match:
-        raise ValueError(f"no JSON object in proposer output: {raw!r}")
-    data = json.loads(match.group(0))
+    data = json.loads(extract_json_object(raw))
     surface = data.get("surface")
     if surface not in SURFACES:
         raise ValueError(f"unknown or missing surface: {surface}")

@@ -25,6 +25,15 @@ def test_proposer_prompt_mentions_top_mechanism():
     p = build_proposer_prompt(initial_harness(), bundle, avoid=[])
     assert "weak_source" in p
 
+def test_parse_edit_handles_prose_wrapped_json():
+    raw = ('Sure, here is the edit: '
+           '{"surface": "delegation_instruction", "new_value": "Split clearly.", "audit": {"target": "x"}} '
+           'Let me know if {anything} else.')
+    edit = parse_edit(raw)
+    assert edit.surface == "delegation_instruction"
+    assert edit.new_value == "Split clearly."
+    assert edit.audit == {"target": "x"}
+
 def test_parallel_propose_dedupes_by_surface():
     edits = [
         '{"surface": "search_strategy_instruction", "new_value": "A", "audit": {}}',

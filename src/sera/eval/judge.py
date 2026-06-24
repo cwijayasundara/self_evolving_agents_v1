@@ -1,6 +1,8 @@
 import json
 from dataclasses import dataclass, field
 
+from sera.jsonx import extract_json_object
+
 FAILURE_TAGS = (
     "missing_citation", "shallow_coverage", "weak_source", "over_spawn",
     "duplicate_work", "unverified_claim", "off_topic",
@@ -40,35 +42,8 @@ Respond with ONLY a JSON object:
 {{"score": <float 0-1>, "failure_tags": [<tags>], "evidence": {{<tag>: <reason>}}}}"""
 
 
-def _extract_json_object(raw: str) -> str:
-    start = raw.find("{")
-    if start == -1:
-        raise ValueError(f"no JSON object in judge output: {raw!r}")
-    depth = 0
-    in_str = False
-    esc = False
-    for i in range(start, len(raw)):
-        c = raw[i]
-        if in_str:
-            if esc:
-                esc = False
-            elif c == "\\":
-                esc = True
-            elif c == '"':
-                in_str = False
-        elif c == '"':
-            in_str = True
-        elif c == "{":
-            depth += 1
-        elif c == "}":
-            depth -= 1
-            if depth == 0:
-                return raw[start : i + 1]
-    raise ValueError(f"unbalanced JSON object in judge output: {raw!r}")
-
-
 def parse_judgment(raw: str, *, threshold: float) -> Judgment:
-    data = json.loads(_extract_json_object(raw))
+    data = json.loads(extract_json_object(raw))
     score = max(0.0, min(1.0, float(data.get("score", 0.0))))
     tags = [t for t in data.get("failure_tags", []) if t in FAILURE_TAGS]
     evidence = {k: v for k, v in (data.get("evidence", {}) or {}).items() if k in FAILURE_TAGS}
