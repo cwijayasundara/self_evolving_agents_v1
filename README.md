@@ -35,7 +35,7 @@ environment variable overrides the `.env` file:
 ```bash
 # .env (copied from .env.example) is loaded automatically:
 #   OPENROUTER_API_KEY=sk-or-...
-#   SERA_MODEL_ID=z-ai/glm-5.2   # verify the exact id at https://openrouter.ai/models
+#   SERA_MODEL_ID=z-ai/glm-5.2   # default; 1M context + tool-calling. Others: z-ai/glm-5.1, z-ai/glm-4.7
 # ...or export to override:
 export OPENROUTER_API_KEY=sk-or-...
 
