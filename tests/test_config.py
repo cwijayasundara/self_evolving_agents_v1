@@ -17,3 +17,24 @@ def test_reads_env(monkeypatch):
     s = load_settings()
     assert s.openrouter_api_key == "sk-test"
     assert s.model_id == "custom/model"
+
+def test_loads_value_from_env_file(tmp_path, monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("SERA_MODEL_ID", raising=False)
+    env = tmp_path / ".env"
+    env.write_text("OPENROUTER_API_KEY=sk-from-file\nSERA_MODEL_ID=file/model\n")
+    s = load_settings(env_file=env)
+    assert s.openrouter_api_key == "sk-from-file"
+    assert s.model_id == "file/model"
+
+def test_real_env_var_overrides_env_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-from-environ")
+    env = tmp_path / ".env"
+    env.write_text("OPENROUTER_API_KEY=sk-from-file\n")
+    s = load_settings(env_file=env)
+    assert s.openrouter_api_key == "sk-from-environ"  # explicit env wins
+
+def test_missing_env_file_is_fine(tmp_path, monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    s = load_settings(env_file=tmp_path / "does-not-exist.env")
+    assert s.openrouter_api_key is None
