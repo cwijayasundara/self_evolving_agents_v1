@@ -13,3 +13,12 @@ def test_run_mock_prints_report(capsys):
     out = capsys.readouterr().out
     assert rc == 0
     assert out.strip()
+
+def test_run_distinct_questions_do_not_collide(capsys):
+    main(["run", "What is quantum entanglement physics?", "--mock"])
+    out1 = capsys.readouterr().out
+    main(["run", "How does photosynthesis convert light?", "--mock"])
+    out2 = capsys.readouterr().out
+    assert "quantum entanglement physics" in out1
+    assert "photosynthesis convert light" in out2
+    assert out1 != out2

@@ -33,6 +33,6 @@ def load_settings(*, mock: bool = False, env_file: Path | None = None) -> Settin
         mock=mock,
         pass_threshold=0.7,
         runs_dir=_ROOT / "runs",
-        cache_dir=_ROOT / ".cache",
+        cache_dir=_ROOT / ".cache" / ("mock" if mock else "live"),
         data_dir=_ROOT / "data",
     )
