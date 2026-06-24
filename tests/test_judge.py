@@ -29,3 +29,12 @@ def test_judge_report_uses_model():
     model = make_fake_model(['{"score": 0.9, "failure_tags": []}'])
     j = judge_report(TASK, RESULT, model=model, threshold=0.7)
     assert isinstance(j, Judgment) and j.passed is True
+
+def test_parse_handles_json_wrapped_in_prose():
+    raw = ('Here is my judgment: '
+           '{"score": 0.8, "failure_tags": ["weak_source"], "evidence": {"weak_source": "blog"}} '
+           'Note: see {table 2} for more.')
+    j = parse_judgment(raw, threshold=0.7)
+    assert j.score == 0.8 and j.passed is True
+    assert j.failure_tags == ["weak_source"]
+    assert j.evidence == {"weak_source": "blog"}
