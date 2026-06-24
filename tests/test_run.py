@@ -1,4 +1,6 @@
-from sera.research.run import run_research, RunResult, Trace
+import types
+
+from sera.research.run import run_research, RunResult, Trace, _extract_trace
 from sera.harness.h0 import initial_harness
 
 
@@ -26,3 +28,27 @@ def test_run_is_cached_by_harness_and_question(tmp_path):
     run_research("q1", "What is X?", h, model=None, tools=[], cache_dir=tmp_path, runner=runner)
     run_research("q1", "What is X?", h, model=None, tools=[], cache_dir=tmp_path, runner=runner)
     assert len(calls) == 1  # second call served from cache
+
+
+def test_extract_trace_handles_dict_and_object_tool_calls():
+    # Message 1: tool_calls as plain dicts
+    class FakeMsg:
+        def __init__(self, tool_calls):
+            self.tool_calls = tool_calls
+
+    msg_dict = FakeMsg([
+        {"name": "web_search_tool", "args": {"query": "q"}},
+        {"name": "task", "args": {}},
+    ])
+
+    # Message 2: tool_calls as attribute-style objects (SimpleNamespace)
+    msg_obj = FakeMsg([
+        types.SimpleNamespace(name="fetch_page_tool", args={"url": "https://example.com"}),
+    ])
+
+    trace = _extract_trace({}, [msg_dict, msg_obj])
+
+    assert trace.tool_calls == 3
+    assert trace.num_subagents == 1
+    assert trace.queries == ["q"]
+    assert "https://example.com" in trace.sources

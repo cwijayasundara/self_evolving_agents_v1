@@ -65,14 +65,19 @@ def _extract_trace(out, messages) -> Trace:
     tool_calls, queries, sources, subagents = 0, [], [], 0
     for m in messages:
         for call in getattr(m, "tool_calls", []) or []:
+            if isinstance(call, dict):
+                name = call.get("name", "")
+                args = call.get("args", {}) or {}
+            else:
+                name = getattr(call, "name", "") or ""
+                args = getattr(call, "args", {}) or {}
             tool_calls += 1
-            name = call.get("name", "")
-            args = call.get("args", {}) or {}
             if name == "task":
                 subagents += 1
-            if name in ("web_search_tool", "web_search") and "query" in args:
-                queries.append(args["query"])
-            if name in ("fetch_page_tool", "fetch_page") and "url" in args:
-                sources.append(args["url"])
+            if isinstance(args, dict):
+                if name in ("web_search_tool", "web_search") and "query" in args:
+                    queries.append(args["query"])
+                if name in ("fetch_page_tool", "fetch_page") and "url" in args:
+                    sources.append(args["url"])
     return Trace(num_subagents=subagents, tool_calls=tool_calls,
                  queries=queries, sources=sources, files=dict(files))
