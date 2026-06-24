@@ -21,6 +21,7 @@ def compose_subagent_prompt(h: Harness) -> str:
         h.subagent_system_prompt,
         f"## Search strategy\n{h.search_strategy_instruction}",
         f"## Verification & citations\n{h.verification_citation_instruction}",
+        f"## Failure recovery\n{h.failure_recovery_instruction}",
         f"## Limits\nUse at most {rp['tool_calls_per_subagent']} tool calls. "
         f"Write findings to a file and return a concise summary with source URLs.",
     ])
