@@ -17,9 +17,11 @@ class SearchResult:
 class LiveBackend:
     def search(self, query: str, max_results: int) -> list[SearchResult]:
         from ddgs import DDGS
-
-        with DDGS() as ddgs:
-            rows = ddgs.text(query, max_results=max_results)
+        try:
+            with DDGS() as ddgs:
+                rows = list(ddgs.text(query, max_results=max_results))
+        except Exception:
+            return []
         return [
             SearchResult(r.get("title", ""), r.get("href", ""), r.get("body", ""))
             for r in rows
@@ -29,8 +31,18 @@ class LiveBackend:
         import httpx
         from bs4 import BeautifulSoup
 
-        resp = httpx.get(url, timeout=20.0, follow_redirects=True)
-        resp.raise_for_status()
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 "
+                "sera-research-agent/0.1"
+            )
+        }
+        try:
+            resp = httpx.get(url, timeout=20.0, follow_redirects=True, headers=headers)
+            resp.raise_for_status()
+        except Exception as e:  # network/HTTP errors must not abort the agent run
+            return f"[could not fetch {url}: {type(e).__name__}: {e}]"
         soup = BeautifulSoup(resp.text, "html.parser")
         for tag in soup(["script", "style", "noscript"]):
             tag.decompose()
