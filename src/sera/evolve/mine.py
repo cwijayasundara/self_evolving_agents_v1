@@ -18,7 +18,7 @@ class Cluster:
     examples: list = field(default_factory=list)
 
 
-def build_evidence_bundle(records) -> list:
+def build_evidence_bundle(records) -> list[Cluster]:
     groups = defaultdict(list)
     for r in records:
         sig = failure_signature(r)

@@ -19,9 +19,6 @@ def make_runner():
 
 def test_loop_accepts_improving_edit_and_returns_final(tmp_path):
     # Judge: BAD reports score 0.4, GOOD reports score 0.9. Proposer edits search strategy.
-    def fake_model_factory():
-        # judge calls interleave with proposer calls; use a callable fake.
-        pass
     # Scripted responses: round 0 baseline eval (a,b in; c out) = 3 judge calls (all BAD ->0.4),
     # 1 proposer call -> edit search_strategy, candidate eval 3 judge calls (GOOD->0.9).
     judge_bad = '{"score": 0.4, "failure_tags": ["shallow_coverage"]}'

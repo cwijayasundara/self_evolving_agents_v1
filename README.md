@@ -37,6 +37,13 @@ pytest            # fully offline via the mock backend
 SERA_LIVE=1 OPENROUTER_API_KEY=sk-or-... pytest tests/test_integration_live.py
 ```
 
+## Known deviations from the paper / scoping
+
+- **Fixed runtime policy**: The proposer edits only the 7 string harness surfaces (e.g. `system_prompt`, `search_strategy_instruction`). The `runtime_policy` fields (`max_subagents`, `tool_calls_per_subagent`, `max_results`, `recursion_limit`) are held fixed and are not proposer-editable in this implementation.
+- **Soft vs. hard limits**: `runtime_policy["max_subagents"]` and `tool_calls_per_subagent` are conveyed to the agent as prompt instructions (soft limits) rather than enforced at the graph level. `max_results` is currently not wired into the search tool layer — the tools are constructed before a harness is selected, so changing it has no effect today.
+- **Failure mining uses held-in records only**: `build_evidence_bundle` reads only the held-in split records passed to it. The held-out split is used purely as a regression gate in the acceptance rule (checking `delta_ho >= 0`), serving as a deliberate generalization check. The paper's BuildEvidenceBundle reads all records; this implementation makes that split explicit and separate.
+- **Proposal diversity via `avoid` constraint, not sampling**: Proposal diversity across the `k` proposals per round is driven by the per-round `avoid` list (already-tried surfaces are excluded) rather than by model sampling temperature. The model runs at temperature 0 for reproducibility.
+
 ## Limitations
 
 This is a local single-user demo. The `fetch_page` tool performs Server-Side Requests

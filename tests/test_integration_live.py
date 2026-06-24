@@ -22,3 +22,4 @@ def test_live_single_research_run():
     res = run_research("live1", "What is the Python GIL?", initial_harness(),
                        model=model, tools=tools, cache_dir=settings.cache_dir)
     assert res.report.strip()
+    assert isinstance(res.report, str)

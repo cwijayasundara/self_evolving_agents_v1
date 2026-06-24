@@ -1,6 +1,6 @@
 import types
 
-from sera.research.run import run_research, RunResult, Trace, _extract_trace
+from sera.research.run import run_research, RunResult, Trace, _extract_trace, _extract_report
 from sera.harness.h0 import initial_harness
 
 
@@ -52,3 +52,34 @@ def test_extract_trace_handles_dict_and_object_tool_calls():
     assert trace.num_subagents == 1
     assert trace.queries == ["q"]
     assert "https://example.com" in trace.sources
+
+
+def test_extract_report_and_trace_on_deepagents_shape():
+    """Regression: deepagents returns FileData dicts, not plain strings."""
+    class FakeMsg:
+        def __init__(self, tool_calls):
+            self.content = ""
+            self.tool_calls = tool_calls
+
+    msg = FakeMsg([
+        {"name": "task", "args": {}},
+        {"name": "web_search_tool", "args": {"query": "q"}},
+    ])
+
+    out = {
+        "files": {
+            "report.md": {"content": "# Final Report\n...", "encoding": "utf-8"},
+        },
+        "messages": [msg],
+    }
+
+    report = _extract_report(out, out["messages"])
+    assert isinstance(report, str), f"expected str, got {type(report)}"
+    assert report == "# Final Report\n..."
+
+    trace = _extract_trace(out, out["messages"])
+    assert trace.files["report.md"] == "# Final Report\n..."
+    assert isinstance(trace.files["report.md"], str)
+    assert trace.tool_calls == 2
+    assert trace.num_subagents == 1
+    assert trace.queries == ["q"]

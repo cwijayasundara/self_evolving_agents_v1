@@ -4,10 +4,11 @@ from sera.evolve.mine import build_evidence_bundle
 from sera.evolve.propose import apply_edit, parallel_propose
 from sera.evolve.validate import accept, merge_accepted
 from sera.harness.registry import append_audit, save_harness
+from sera.harness.schema import Harness
 
 
 def self_harness_loop(h0, in_tasks, out_tasks, *, model, tools, cache_dir, runs_dir,
-                      threshold, rounds, k, runner=None) -> object:
+                      threshold, rounds, k, runner=None) -> Harness:
     harness = h0
     save_harness(harness, 0, runs_dir)
     for t in range(rounds):

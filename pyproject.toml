@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Self-evolving deep research agent"
 requires-python = ">=3.11"
 dependencies = [
-    "deepagents",
+    "deepagents>=0.6.11,<0.7",
     "langchain-openai",
     "langchain-core",
     "ddgs",

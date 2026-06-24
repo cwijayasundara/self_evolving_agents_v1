@@ -49,10 +49,17 @@ def deepagents_runner(question, harness, model, tools) -> RunResult:
     return RunResult(report=report, trace=trace)
 
 
+def _file_text(entry) -> str:
+    """Normalize a deepagents FileData dict or plain string to a plain string."""
+    if isinstance(entry, dict):
+        return entry.get("content", "")
+    return entry or ""
+
+
 def _extract_report(out, messages) -> str:
     files = out.get("files") or {}
     if "report.md" in files:
-        return files["report.md"]
+        return _file_text(files["report.md"])
     for m in reversed(messages):
         content = getattr(m, "content", "")
         if isinstance(content, str) and content.strip():
@@ -80,4 +87,5 @@ def _extract_trace(out, messages) -> Trace:
                 if name in ("fetch_page_tool", "fetch_page") and "url" in args:
                     sources.append(args["url"])
     return Trace(num_subagents=subagents, tool_calls=tool_calls,
-                 queries=queries, sources=sources, files=dict(files))
+                 queries=queries, sources=sources,
+                 files={k: _file_text(v) for k, v in files.items()})

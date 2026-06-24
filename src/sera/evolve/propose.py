@@ -1,7 +1,7 @@
 import json
 from dataclasses import dataclass, field, replace
 
-from sera.harness.schema import SURFACES
+from sera.harness.schema import SURFACES, Harness
 from sera.jsonx import extract_json_object
 
 
@@ -12,7 +12,7 @@ class HarnessEdit:
     audit: dict = field(default_factory=dict)
 
 
-def apply_edit(harness, edit) -> object:
+def apply_edit(harness, edit) -> Harness:
     if edit.surface not in SURFACES:
         raise ValueError(f"unknown surface: {edit.surface}")
     return replace(harness, **{edit.surface: edit.new_value})
