@@ -19,22 +19,29 @@ def _setup(args):
     tools = make_tools(settings, backend)
     runner = make_mock_runner() if settings.mock else None
     # In mock mode the judge/proposer use a fake model that always passes reports.
-    model = make_fake_model(['{"score": 0.9, "failure_tags": []}'] * 1000) if settings.mock else make_model(settings)
+    model = make_fake_model(['{"score": 0.9, "failure_tags": []}']) if settings.mock else make_model(settings)
     return settings, tools, runner, model
 
 
 def main(argv=None) -> int:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--mock", action="store_true", help="run fully offline")
+
     parser = argparse.ArgumentParser(prog="sera")
-    parser.add_argument("--mock", action="store_true", help="run fully offline")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_run = sub.add_parser("run"); p_run.add_argument("question"); p_run.add_argument("--harness")
-    p_eval = sub.add_parser("eval"); p_eval.add_argument("--split", default="all"); p_eval.add_argument("--harness")
-    p_eu = sub.add_parser("evolve"); p_eu.add_argument("--rounds", type=int, default=2); p_eu.add_argument("--proposals", type=int, default=3)
+    p_run = sub.add_parser("run", parents=[common])
+    p_run.add_argument("question")
+    p_run.add_argument("--harness")
 
-    # Allow --mock anywhere in argv (e.g. after subcommand)
-    if argv is not None and "--mock" in argv:
-        argv = ["--mock"] + [a for a in argv if a != "--mock"]
+    p_eval = sub.add_parser("eval", parents=[common])
+    p_eval.add_argument("--split", default="all")
+    p_eval.add_argument("--harness")
+
+    p_eu = sub.add_parser("evolve", parents=[common])
+    p_eu.add_argument("--rounds", type=int, default=2)
+    p_eu.add_argument("--proposals", type=int, default=3)
+
     args = parser.parse_args(argv)
     settings, tools, runner, model = _setup(args)
     harness = load_harness(args.harness) if getattr(args, "harness", None) else initial_harness()
