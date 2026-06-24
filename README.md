@@ -5,10 +5,21 @@ researcher subagents) that improves its **own harness** over rounds via the
 Self-Harness loop (arXiv:2606.09498), scored by a fixed LLM-as-judge.
 
 ## Install
+
+Install into an **isolated virtual environment** — do not install into your
+global/system Python. (Installing globally can clash with unrelated packages, e.g.
+`nvidia-nat`, which pin older `langchain` versions and cause resolver conflicts.)
+
 ```bash
+python3 -m venv .venv          # requires Python >= 3.11
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+python -m pip install --upgrade pip
 pip install -e ".[dev]"
-cp .env.example .env   # add OPENROUTER_API_KEY for live runs
+cp .env.example .env           # add OPENROUTER_API_KEY for live runs
 ```
+
+Re-activate the venv (`source .venv/bin/activate`) in each new shell before running
+`sera` or `pytest`.
 
 ## Offline demo (no API key)
 ```bash
