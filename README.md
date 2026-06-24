@@ -28,8 +28,17 @@ sera run "What is the Python GIL?" --mock
 ```
 
 ## Live runs (GLM-5.2 via OpenRouter)
+
+Put your key in `.env` (auto-loaded from the repo root), or export it — an explicit
+environment variable overrides the `.env` file:
+
 ```bash
+# .env (copied from .env.example) is loaded automatically:
+#   OPENROUTER_API_KEY=sk-or-...
+#   SERA_MODEL_ID=z-ai/glm-5.2   # verify the exact id at https://openrouter.ai/models
+# ...or export to override:
 export OPENROUTER_API_KEY=sk-or-...
+
 sera run "What caused the 2008 financial crisis?"
 sera eval --split all
 sera evolve --rounds 2 --proposals 3   # writes harness lineage to runs/lineage/
