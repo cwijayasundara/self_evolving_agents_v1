@@ -38,3 +38,11 @@ def test_missing_env_file_is_fine(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     s = load_settings(env_file=tmp_path / "does-not-exist.env")
     assert s.openrouter_api_key is None
+
+def test_cache_dir_is_namespaced_by_mode(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    live = load_settings(mock=False)
+    mock = load_settings(mock=True)
+    assert live.cache_dir != mock.cache_dir
+    assert live.cache_dir.name == "live"
+    assert mock.cache_dir.name == "mock"

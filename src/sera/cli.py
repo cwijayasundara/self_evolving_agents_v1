@@ -1,5 +1,6 @@
 # src/sera/cli.py
 import argparse
+import hashlib
 
 from sera.backend import make_backend, make_mock_runner
 from sera.config import load_settings
@@ -47,7 +48,8 @@ def main(argv=None) -> int:
     harness = load_harness(args.harness) if getattr(args, "harness", None) else initial_harness()
 
     if args.cmd == "run":
-        res = run_research("adhoc", args.question, harness, model=model, tools=tools,
+        question_id = "q" + hashlib.sha256(args.question.encode()).hexdigest()[:16]
+        res = run_research(question_id, args.question, harness, model=model, tools=tools,
                            cache_dir=settings.cache_dir, runner=runner)
         print(res.report)
         return 0
