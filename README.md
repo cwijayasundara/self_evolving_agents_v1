@@ -21,6 +21,21 @@ cp .env.example .env           # add OPENROUTER_API_KEY for live runs
 Re-activate the venv (`source .venv/bin/activate`) in each new shell before running
 `sera` or `pytest`.
 
+### Running without the `sera` console script
+
+If the `sera` command fails with `ModuleNotFoundError: No module named 'sera'`
+(see [Troubleshooting](#troubleshooting) — common on macOS in iCloud-synced
+folders), use the repo-root entry point instead, which doesn't depend on the
+editable install:
+
+```bash
+python main.py run "What caused the 2008 financial crisis?"
+python main.py eval --split in --mock
+python main.py evolve --rounds 2 --proposals 3
+```
+
+It takes the same arguments as `sera` and works from any directory.
+
 ## Troubleshooting
 
 ### macOS: `ModuleNotFoundError: No module named 'sera'` after `pip install -e .`
@@ -51,6 +66,11 @@ ls -lO .venv/lib/python*/site-packages/*.pth   # look for "hidden"
 ```
 
 Fix (pick one):
+
+> Simplest: skip the `sera` console script and run `python main.py …` (see
+> [Running without the `sera` console script](#running-without-the-sera-console-script)).
+> It never touches the `.pth`, so the hidden flag is irrelevant. The options below
+> repair the `sera` command itself.
 
 ```bash
 # 1. Targeted — clear the flag on just the .pth (re-run after each editable reinstall)
