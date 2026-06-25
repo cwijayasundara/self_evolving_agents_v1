@@ -91,7 +91,7 @@ sera eval --split in --mock
 sera run "What is the Python GIL?" --mock
 ```
 
-## Live runs (GLM-5.2 via OpenRouter)
+## Live runs (GLM-5.2, Qwen3.7-Max, … via OpenRouter)
 
 Put your key in `.env` (auto-loaded from the repo root), or export it — an explicit
 environment variable overrides the `.env` file:
@@ -99,7 +99,9 @@ environment variable overrides the `.env` file:
 ```bash
 # .env (copied from .env.example) is loaded automatically:
 #   OPENROUTER_API_KEY=sk-or-...
-#   SERA_MODEL_ID=z-ai/glm-5.2   # default; 1M context + tool-calling. Others: z-ai/glm-5.1, z-ai/glm-4.7
+#   SERA_MODEL_ID=z-ai/glm-5.2   # default; 1M context + tool-calling.
+#   # Any OpenRouter tool-calling model works (pure config). Verified alternatives:
+#   #   z-ai/glm-5.1, z-ai/glm-4.7, qwen/qwen3.7-max (1M ctx), qwen/qwen3-max
 # ...or export to override:
 export OPENROUTER_API_KEY=sk-or-...
 
