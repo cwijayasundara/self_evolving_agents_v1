@@ -21,6 +21,50 @@ cp .env.example .env           # add OPENROUTER_API_KEY for live runs
 Re-activate the venv (`source .venv/bin/activate`) in each new shell before running
 `sera` or `pytest`.
 
+## Troubleshooting
+
+### macOS: `ModuleNotFoundError: No module named 'sera'` after `pip install -e .`
+
+If `sera` is on your `PATH` but every command dies with:
+
+```
+File ".../.venv/bin/sera", line 3, in <module>
+    from sera.cli import main
+ModuleNotFoundError: No module named 'sera'
+```
+
+…the cause is a **macOS hidden-flag vs. editable-install collision**:
+
+- `uv venv` (and some other tools) mark the entire `.venv` directory tree with the
+  macOS `UF_HIDDEN` flag (`ls -lO` shows `hidden`).
+- An editable install (`pip install -e .`) works by writing a `.pth` file
+  (`_editable_impl_sera.pth`, one line pointing at `…/src`) into `site-packages`.
+  Inside a hidden venv, that file is born hidden.
+- **Python 3.13+ silently skips any `.pth` file carrying the hidden flag**, so `src`
+  never reaches `sys.path` and `import sera` fails. It recurs on every reinstall
+  because each one writes a fresh (hidden) `.pth`.
+
+Confirm it:
+
+```bash
+ls -lO .venv/lib/python*/site-packages/*.pth   # look for "hidden"
+```
+
+Fix (pick one):
+
+```bash
+# 1. Targeted — clear the flag on just the .pth (re-run after each editable reinstall)
+chflags nohidden .venv/lib/python*/site-packages/*.pth
+
+# 2. Whole venv — covers future .pth writes until a tool re-hides it
+chflags -R nohidden .venv
+
+# 3. Durable — recreate the venv with stdlib `venv`, which never sets the hidden flag
+rm -rf .venv && python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
+```
+
+Using stdlib `python3 -m venv` (as in [Install](#install)) avoids this entirely.
+
 ## Offline demo (no API key)
 ```bash
 sera eval --split in --mock

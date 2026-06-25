@@ -1,6 +1,7 @@
 # src/sera/cli.py
 import argparse
 import hashlib
+import sys
 
 from sera.backend import make_backend, make_mock_runner
 from sera.config import load_settings
@@ -34,6 +35,8 @@ def main(argv=None) -> int:
     p_run = sub.add_parser("run", parents=[common])
     p_run.add_argument("question")
     p_run.add_argument("--harness")
+    p_run.add_argument("--quiet", action="store_true",
+                       help="suppress live progress (stderr); only print the final report")
 
     p_eval = sub.add_parser("eval", parents=[common])
     p_eval.add_argument("--split", default="all")
@@ -49,8 +52,9 @@ def main(argv=None) -> int:
 
     if args.cmd == "run":
         question_id = "q" + hashlib.sha256(args.question.encode()).hexdigest()[:16]
+        progress = None if args.quiet else (lambda msg: print(msg, file=sys.stderr, flush=True))
         res = run_research(question_id, args.question, harness, model=model, tools=tools,
-                           cache_dir=settings.cache_dir, runner=runner)
+                           cache_dir=settings.cache_dir, runner=runner, progress=progress)
         print(res.report)
         return 0
 

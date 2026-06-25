@@ -26,27 +26,89 @@ def _cache_path(cache_dir: Path, harness: Harness, question_id: str) -> Path:
     return d / f"{harness.harness_hash()}-{question_id}.json"
 
 
-def run_research(question_id, question, harness, *, model, tools, cache_dir, runner=None) -> RunResult:
+def run_research(question_id, question, harness, *, model, tools, cache_dir, runner=None,
+                 progress=None) -> RunResult:
     path = _cache_path(cache_dir, harness, question_id)
     if path.exists():
+        if progress:
+            progress(f"(cached) {path.name}")
         raw = json.loads(path.read_text())
         return RunResult(report=raw["report"], trace=Trace(**raw["trace"]))
-    runner = runner or deepagents_runner
-    result = runner(question, harness, model, tools)
+    if runner is None:
+        result = deepagents_runner(question, harness, model, tools, progress=progress)
+    else:
+        result = runner(question, harness, model, tools)
     path.write_text(json.dumps({"report": result.report, "trace": asdict(result.trace)}))
     return result
 
 
-def deepagents_runner(question, harness, model, tools) -> RunResult:
+def deepagents_runner(question, harness, model, tools, *, progress=None) -> RunResult:
     from sera.harness.builder import build_research_agent
 
     agent = build_research_agent(harness, model=model, tools=tools)
     config = {"recursion_limit": harness.runtime_policy["recursion_limit"]}
-    out = agent.invoke({"messages": [{"role": "user", "content": question}]}, config=config)
+    inp = {"messages": [{"role": "user", "content": question}]}
+    if progress is None:
+        out = agent.invoke(inp, config=config)
+    else:
+        out = _stream_with_progress(agent, inp, config, progress)
     messages = out.get("messages", [])
     report = _extract_report(out, messages)
     trace = _extract_trace(out, messages)
     return RunResult(report=report, trace=trace)
+
+
+def _stream_with_progress(agent, inp, config, progress) -> dict:
+    """Stream parent + subagent activity live, returning the final parent state.
+
+    deepagents runs each subagent (the `task` tool) as a nested subgraph. A
+    plain stream_mode="values" loop only sees the parent graph, so it emits
+    nothing for the entire duration a subagent is working — which is where all
+    the searching and fetching happens. The run then looks hung right after the
+    "delegating subagent" line. Streaming with subgraphs=True surfaces each
+    subagent's own tool calls so progress keeps flowing.
+
+    Each subgraph carries its own growing message list under a distinct
+    namespace tuple, so `seen` is tracked per namespace. Only the root
+    namespace (()) is the authoritative final state used for report extraction.
+    """
+    out, seen = {}, {}
+    progress("starting research…")
+    for ns, snapshot in agent.stream(inp, config=config, stream_mode="values", subgraphs=True):
+        if ns == ():
+            out = snapshot
+        messages = snapshot.get("messages", [])
+        start = seen.get(ns, 0)
+        for m in messages[start:]:
+            _emit_progress(m, progress, indent=bool(ns))
+        seen[ns] = len(messages)
+    return out
+
+
+def _emit_progress(message, progress, *, indent=False) -> None:
+    """Translate a newly produced agent message into a one-line progress note.
+
+    `indent` nests the line a level deeper to mark subagent-internal activity.
+    """
+    pad = "    " if indent else ""
+    for call in getattr(message, "tool_calls", []) or []:
+        name = call.get("name", "tool") if isinstance(call, dict) else getattr(call, "name", "tool")
+        args = (call.get("args", {}) if isinstance(call, dict) else getattr(call, "args", {})) or {}
+        detail = args.get("query") or args.get("url") or args.get("description") or ""
+        if name == "task":
+            progress(f"{pad}  ↳ delegating subagent: {str(detail)[:80]}")
+        else:
+            progress(f"{pad}  → {name}: {str(detail)[:80]}")
+        return
+    if getattr(message, "type", "") == "tool":
+        content = getattr(message, "content", "") or ""
+        n = len(content) if isinstance(content, str) else 0
+        progress(f"{pad}    ✓ {getattr(message, 'name', 'result')} ({n} chars)")
+        return
+    if getattr(message, "type", "") == "ai":
+        content = getattr(message, "content", "")
+        if isinstance(content, str) and content.strip():
+            progress(f"{pad}  ✎ {content.strip()[:80]}")
 
 
 def _file_text(entry) -> str:
@@ -56,10 +118,23 @@ def _file_text(entry) -> str:
     return entry or ""
 
 
+def _find_report_key(files) -> str | None:
+    """Locate the report file. deepagents writes absolute-style keys ('/report.md'),
+    so match on basename rather than an exact 'report.md' lookup."""
+    for key in ("report.md", "/report.md"):
+        if key in files:
+            return key
+    for key in files:
+        if key.rsplit("/", 1)[-1] == "report.md":
+            return key
+    return None
+
+
 def _extract_report(out, messages) -> str:
     files = out.get("files") or {}
-    if "report.md" in files:
-        return _file_text(files["report.md"])
+    key = _find_report_key(files)
+    if key is not None:
+        return _file_text(files[key])
     for m in reversed(messages):
         content = getattr(m, "content", "")
         if isinstance(content, str) and content.strip():

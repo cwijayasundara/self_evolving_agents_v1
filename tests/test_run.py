@@ -1,7 +1,51 @@
 import types
 
-from sera.research.run import run_research, RunResult, Trace, _extract_trace, _extract_report
+from sera.research.run import (
+    run_research, RunResult, Trace, _extract_trace, _extract_report,
+    _stream_with_progress,
+)
 from sera.harness.h0 import initial_harness
+
+
+class _AI:
+    """Minimal stand-in for a langgraph AI message with tool calls."""
+    type = "ai"
+
+    def __init__(self, content="", tool_calls=None):
+        self.content = content
+        self.tool_calls = tool_calls or []
+
+
+def test_stream_surfaces_subagent_activity():
+    """Regression: a subagent's own tool calls must show as live progress.
+
+    deepagents runs each subagent as a subgraph. With a plain
+    stream_mode="values" loop the subagent's web_search/fetch_page calls
+    never surface, so the run looks hung for the entire (slow) subagent
+    execution. Streaming with subgraphs=True fixes that.
+    """
+    delegate = _AI(tool_calls=[{"name": "task", "args": {"description": "sub q"}}])
+    sub_search = _AI(tool_calls=[{"name": "web_search_tool", "args": {"query": "subprime 2008"}}])
+    final_parent = _AI(content="done")
+    events = [
+        ((), {"messages": [delegate]}),
+        (("researcher:abc",), {"messages": [sub_search]}),
+        ((), {"messages": [delegate, final_parent]}),
+    ]
+
+    class FakeAgent:
+        def stream(self, inp, config, stream_mode, subgraphs):
+            assert subgraphs is True and stream_mode == "values"
+            yield from events
+
+    lines = []
+    out = _stream_with_progress(FakeAgent(), {"messages": []}, {}, lines.append)
+    text = "\n".join(lines)
+
+    assert "delegating subagent: sub q" in text
+    assert "subprime 2008" in text  # subagent activity is now visible
+    # The final parent state (not a subgraph snapshot) is returned for extraction.
+    assert out == {"messages": [delegate, final_parent]}
 
 
 def make_runner(calls):
@@ -52,6 +96,24 @@ def test_extract_trace_handles_dict_and_object_tool_calls():
     assert trace.num_subagents == 1
     assert trace.queries == ["q"]
     assert "https://example.com" in trace.sources
+
+
+def test_extract_report_handles_leading_slash_path():
+    """Regression: deepagents writes files under absolute-style keys ('/report.md').
+
+    Looking up the bare 'report.md' key misses, so the run returned the lead
+    agent's chat summary ("The report has been written to /report.md…") instead
+    of the full report the agent actually produced.
+    """
+    out = {
+        "files": {
+            "/2008_research.md": {"content": "notes"},
+            "/report.md": {"content": "# Full Report\n\nThe complete cited report body."},
+        },
+        "messages": [_AI(content="The report has been written to `/report.md`. Summary: blah.")],
+    }
+    report = _extract_report(out, out["messages"])
+    assert report == "# Full Report\n\nThe complete cited report body."
 
 
 def test_extract_report_and_trace_on_deepagents_shape():
