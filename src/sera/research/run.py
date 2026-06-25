@@ -27,16 +27,19 @@ def _cache_path(cache_dir: Path, harness: Harness, question_id: str) -> Path:
 
 
 def run_research(question_id, question, harness, *, model, tools, cache_dir, runner=None,
-                 progress=None, verify=False, threshold=0.7) -> RunResult:
+                 progress=None, verify=False, threshold=0.7, memory=None) -> RunResult:
     path = _cache_path(cache_dir, harness, question_id)
     if path.exists():
         if progress:
             progress(f"(cached) {path.name}")
         raw = json.loads(path.read_text())
         return RunResult(report=raw["report"], trace=Trace(**raw["trace"]))
+    context = memory.recall_block() if memory is not None else ""
+    if context and progress:
+        progress(f"  ⟐ recalled {len(memory.prefs())} memory item(s)")
     if runner is None:
         result = deepagents_runner(question, harness, model, tools, progress=progress,
-                                   verify=verify, threshold=threshold)
+                                   verify=verify, threshold=threshold, context=context)
     else:
         result = runner(question, harness, model, tools)
     path.write_text(json.dumps({"report": result.report, "trace": asdict(result.trace)}))
@@ -44,7 +47,7 @@ def run_research(question_id, question, harness, *, model, tools, cache_dir, run
 
 
 def deepagents_runner(question, harness, model, tools, *, progress=None,
-                      verify=False, threshold=0.7, max_retries=1) -> RunResult:
+                      verify=False, threshold=0.7, max_retries=1, context="") -> RunResult:
     from sera.harness.builder import build_research_agent
 
     agent = build_research_agent(harness, model=model, tools=tools)
@@ -55,7 +58,10 @@ def deepagents_runner(question, harness, model, tools, *, progress=None,
             return agent.invoke(state, config=config)
         return _stream_with_progress(agent, state, config, progress)
 
-    out = run_once({"messages": [{"role": "user", "content": question}]})
+    # Memory context (instance facts/preferences) is prepended to the first turn;
+    # the bare `question` is kept for the verify rubric so the self-check stays on-topic.
+    content = f"{context}\n\n{question}" if context else question
+    out = run_once({"messages": [{"role": "user", "content": content}]})
     if verify:
         out = _verify_and_revise(out, question, model=model, threshold=threshold,
                                  max_retries=max_retries, revise=run_once, progress=progress)

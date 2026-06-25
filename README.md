@@ -108,9 +108,10 @@ sera eval --split all
 sera evolve --rounds 2 --proposals 3   # writes harness lineage to runs/lineage/
 ```
 
-## Two layers of "learning"
+## Three layers of "learning"
 
-The agent improves on two distinct timescales — keep them separate:
+The agent improves on three distinct timescales — keep them separate (this is the
+distinction the Self-Harness paper draws between procedure and everything else):
 
 - **Runtime self-verification (per answer, ephemeral).** A `sera run` drafts the
   report, derives a 3–6 point rubric from the question, judges the draft against it,
@@ -118,11 +119,22 @@ The agent improves on two distinct timescales — keep them separate:
   returning. This is Reflexion-style test-time self-correction — it improves *this*
   answer and persists nothing. On by default; disable with `--no-verify`. It does
   **not** run inside `eval`/`evolve`, so harness quality is still measured raw.
-- **Harness evolution (across runs, persisted + gated).** `sera evolve` mines
+- **Memory (instance facts, persisted, ungated).** A small store of user
+  preferences/notes the agent reads at the start of every run (`memory/memory.json`):
+
+  ```bash
+  sera remember "prefer primary sources and include publication dates"
+  sera run "What caused the 2008 financial crisis?"   # recalls the note into the run
+  ```
+
+  Memory holds *facts/preferences*, **not procedure** — putting "how to research"
+  into an ungated runtime memory would reintroduce the overfitting/poisoning risk
+  that harness evolution's held-out gate exists to prevent.
+- **Harness evolution (procedure, persisted + gated).** `sera evolve` mines
   clustered failures, proposes bounded harness edits, and keeps an edit only if it
   doesn't regress a **held-out** split (`accept(delta_in, delta_ho)`). This is the
-  paper's core; the durable, procedural learning lives in the harness (`runs/lineage/`),
-  not in a memory store or the weights.
+  paper's core; durable *procedural* learning lives in the harness (`runs/lineage/`),
+  not in the memory store or the weights.
 
 ## How it works
 - `harness/` — the editable surfaces (`Harness`) and the `build_research_agent` compiler.

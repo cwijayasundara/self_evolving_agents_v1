@@ -17,6 +17,7 @@ class Settings:
     runs_dir: Path
     cache_dir: Path
     data_dir: Path
+    memory_path: Path
 
 
 def load_settings(*, mock: bool = False, env_file: Path | None = None) -> Settings:
@@ -35,4 +36,5 @@ def load_settings(*, mock: bool = False, env_file: Path | None = None) -> Settin
         runs_dir=_ROOT / "runs",
         cache_dir=_ROOT / ".cache" / ("mock" if mock else "live"),
         data_dir=_ROOT / "data",
+        memory_path=_ROOT / "memory" / ("mock.json" if mock else "memory.json"),
     )

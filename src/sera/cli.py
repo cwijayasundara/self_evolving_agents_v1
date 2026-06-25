@@ -10,6 +10,7 @@ from sera.eval.tasks import load_tasks, split
 from sera.evolve.loop import self_harness_loop
 from sera.harness.h0 import initial_harness
 from sera.harness.registry import load_harness
+from sera.memory.store import MemoryStore
 from sera.model import make_fake_model, make_model
 from sera.research.run import run_research
 from sera.tools.search import make_tools
@@ -48,7 +49,19 @@ def main(argv=None) -> int:
     p_eu.add_argument("--rounds", type=int, default=2)
     p_eu.add_argument("--proposals", type=int, default=3)
 
+    p_rem = sub.add_parser("remember", parents=[common],
+                           help="save a preference/note the agent reads on every run")
+    p_rem.add_argument("note")
+
     args = parser.parse_args(argv)
+
+    # `remember` only touches the memory file — no model/backend (so it needs no API key).
+    if args.cmd == "remember":
+        settings = load_settings(mock=args.mock)
+        MemoryStore(settings.memory_path).add_pref(args.note)
+        print(f"remembered: {args.note}")
+        return 0
+
     settings, tools, runner, model = _setup(args)
     harness = load_harness(args.harness) if getattr(args, "harness", None) else initial_harness()
 
@@ -57,7 +70,8 @@ def main(argv=None) -> int:
         progress = None if args.quiet else (lambda msg: print(msg, file=sys.stderr, flush=True))
         res = run_research(question_id, args.question, harness, model=model, tools=tools,
                            cache_dir=settings.cache_dir, runner=runner, progress=progress,
-                           verify=not args.no_verify, threshold=settings.pass_threshold)
+                           verify=not args.no_verify, threshold=settings.pass_threshold,
+                           memory=MemoryStore(settings.memory_path))
         print(res.report)
         return 0
 
