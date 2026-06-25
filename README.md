@@ -108,9 +108,26 @@ sera eval --split all
 sera evolve --rounds 2 --proposals 3   # writes harness lineage to runs/lineage/
 ```
 
+## Two layers of "learning"
+
+The agent improves on two distinct timescales — keep them separate:
+
+- **Runtime self-verification (per answer, ephemeral).** A `sera run` drafts the
+  report, derives a 3–6 point rubric from the question, judges the draft against it,
+  and if it scores below `pass_threshold` asks the agent to revise once before
+  returning. This is Reflexion-style test-time self-correction — it improves *this*
+  answer and persists nothing. On by default; disable with `--no-verify`. It does
+  **not** run inside `eval`/`evolve`, so harness quality is still measured raw.
+- **Harness evolution (across runs, persisted + gated).** `sera evolve` mines
+  clustered failures, proposes bounded harness edits, and keeps an edit only if it
+  doesn't regress a **held-out** split (`accept(delta_in, delta_ho)`). This is the
+  paper's core; the durable, procedural learning lives in the harness (`runs/lineage/`),
+  not in a memory store or the weights.
+
 ## How it works
 - `harness/` — the editable surfaces (`Harness`) and the `build_research_agent` compiler.
-- `research/run.py` — one research run → report + execution trace (cached per harness×question).
+- `research/run.py` — one research run → report + execution trace (cached per harness×question);
+  `verify.py` adds the runtime rubric self-check + one-pass revision.
 - `eval/` — task rubrics, the LLM judge, and `evaluate` (pass counting per split).
 - `evolve/` — weakness mining (clustered failure signatures), proposal of bounded edits,
   the acceptance rule, and the loop driver implementing Algorithm 1.

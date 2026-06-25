@@ -37,6 +37,8 @@ def main(argv=None) -> int:
     p_run.add_argument("--harness")
     p_run.add_argument("--quiet", action="store_true",
                        help="suppress live progress (stderr); only print the final report")
+    p_run.add_argument("--no-verify", action="store_true",
+                       help="skip the runtime self-check + one-pass revision (faster, cheaper)")
 
     p_eval = sub.add_parser("eval", parents=[common])
     p_eval.add_argument("--split", default="all")
@@ -54,7 +56,8 @@ def main(argv=None) -> int:
         question_id = "q" + hashlib.sha256(args.question.encode()).hexdigest()[:16]
         progress = None if args.quiet else (lambda msg: print(msg, file=sys.stderr, flush=True))
         res = run_research(question_id, args.question, harness, model=model, tools=tools,
-                           cache_dir=settings.cache_dir, runner=runner, progress=progress)
+                           cache_dir=settings.cache_dir, runner=runner, progress=progress,
+                           verify=not args.no_verify, threshold=settings.pass_threshold)
         print(res.report)
         return 0
 

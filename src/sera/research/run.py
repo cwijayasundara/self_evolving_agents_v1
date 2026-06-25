@@ -27,7 +27,7 @@ def _cache_path(cache_dir: Path, harness: Harness, question_id: str) -> Path:
 
 
 def run_research(question_id, question, harness, *, model, tools, cache_dir, runner=None,
-                 progress=None) -> RunResult:
+                 progress=None, verify=False, threshold=0.7) -> RunResult:
     path = _cache_path(cache_dir, harness, question_id)
     if path.exists():
         if progress:
@@ -35,27 +35,66 @@ def run_research(question_id, question, harness, *, model, tools, cache_dir, run
         raw = json.loads(path.read_text())
         return RunResult(report=raw["report"], trace=Trace(**raw["trace"]))
     if runner is None:
-        result = deepagents_runner(question, harness, model, tools, progress=progress)
+        result = deepagents_runner(question, harness, model, tools, progress=progress,
+                                   verify=verify, threshold=threshold)
     else:
         result = runner(question, harness, model, tools)
     path.write_text(json.dumps({"report": result.report, "trace": asdict(result.trace)}))
     return result
 
 
-def deepagents_runner(question, harness, model, tools, *, progress=None) -> RunResult:
+def deepagents_runner(question, harness, model, tools, *, progress=None,
+                      verify=False, threshold=0.7, max_retries=1) -> RunResult:
     from sera.harness.builder import build_research_agent
 
     agent = build_research_agent(harness, model=model, tools=tools)
     config = {"recursion_limit": harness.runtime_policy["recursion_limit"]}
-    inp = {"messages": [{"role": "user", "content": question}]}
-    if progress is None:
-        out = agent.invoke(inp, config=config)
-    else:
-        out = _stream_with_progress(agent, inp, config, progress)
+
+    def run_once(state):
+        if progress is None:
+            return agent.invoke(state, config=config)
+        return _stream_with_progress(agent, state, config, progress)
+
+    out = run_once({"messages": [{"role": "user", "content": question}]})
+    if verify:
+        out = _verify_and_revise(out, question, model=model, threshold=threshold,
+                                 max_retries=max_retries, revise=run_once, progress=progress)
     messages = out.get("messages", [])
     report = _extract_report(out, messages)
     trace = _extract_trace(out, messages)
     return RunResult(report=report, trace=trace)
+
+
+def _verify_and_revise(out, question, *, model, threshold, max_retries, revise,
+                       progress=None) -> dict:
+    """Grade the current report against a self-generated rubric; if it falls short,
+    ask the agent to revise (up to `max_retries` times). `revise(state) -> out` runs
+    the agent on an augmented state. Verification never aborts a run: any failure to
+    generate a rubric or judge degrades to returning the report as-is."""
+    from sera.eval.judge import judge_report
+    from sera.research.verify import RubricTask, build_revision_instruction, generate_rubric
+
+    for _ in range(max_retries):
+        messages = out.get("messages", [])
+        result = RunResult(report=_extract_report(out, messages),
+                           trace=_extract_trace(out, messages))
+        try:
+            rubric = generate_rubric(question, model)
+            judgment = judge_report(RubricTask(question, tuple(rubric)), result,
+                                    model=model, threshold=threshold)
+        except Exception:  # rubric/judge failure must not break the run
+            break
+        if judgment.passed:
+            if progress:
+                progress(f"  ✓ self-check: scored {judgment.score:.2f} ≥ {threshold:.2f}")
+            break
+        if progress:
+            progress(f"  ⟳ self-check: scored {judgment.score:.2f} < {threshold:.2f}; revising…")
+        instruction = build_revision_instruction(question, rubric, judgment)
+        state = {"messages": list(messages) + [{"role": "user", "content": instruction}],
+                 "files": out.get("files", {})}
+        out = revise(state)
+    return out
 
 
 def _stream_with_progress(agent, inp, config, progress) -> dict:
