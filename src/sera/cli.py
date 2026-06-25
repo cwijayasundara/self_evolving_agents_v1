@@ -71,7 +71,7 @@ def main(argv=None) -> int:
         res = run_research(question_id, args.question, harness, model=model, tools=tools,
                            cache_dir=settings.cache_dir, runner=runner, progress=progress,
                            verify=not args.no_verify, threshold=settings.pass_threshold,
-                           memory=MemoryStore(settings.memory_path))
+                           memory=MemoryStore(settings.memory_path), runs_dir=settings.runs_dir)
         print(res.report)
         return 0
 
@@ -84,11 +84,17 @@ def main(argv=None) -> int:
         return 0
 
     if args.cmd == "evolve":
+        from sera.evolve.runtime import load_runtime_records
         tasks = load_tasks(settings.data_dir)
+        extra = load_runtime_records(settings.runs_dir)  # real `sera run` failures, if any
+        if extra:
+            print(f"mining {len(extra)} runtime failure record(s) alongside held-in tasks",
+                  file=sys.stderr)
         final = self_harness_loop(initial_harness(), split(tasks, "in"), split(tasks, "out"),
                                   model=model, tools=tools, cache_dir=settings.cache_dir,
                                   runs_dir=settings.runs_dir, threshold=settings.pass_threshold,
-                                  rounds=args.rounds, k=args.proposals, runner=runner)
+                                  rounds=args.rounds, k=args.proposals, runner=runner,
+                                  extra_records=extra)
         print(f"Final harness: {final.harness_hash()} (lineage in {settings.runs_dir}/lineage)")
         return 0
     return 1

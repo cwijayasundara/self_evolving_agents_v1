@@ -136,6 +136,11 @@ distinction the Self-Harness paper draws between procedure and everything else):
   paper's core; durable *procedural* learning lives in the harness (`runs/lineage/`),
   not in the memory store or the weights.
 
+  **Real-traffic bridge.** Every `sera run` self-check failure is appended to
+  `runs/records/runtime.jsonl`; `sera evolve` mines those real failures alongside the
+  held-in tasks. So live usage drives *what* the proposer targets, while the held-out
+  delta still gates *what* is kept — real traffic learns through the gate, not around it.
+
 ## How it works
 - `harness/` — the editable surfaces (`Harness`) and the `build_research_agent` compiler.
 - `research/run.py` — one research run → report + execution trace (cached per harness×question);

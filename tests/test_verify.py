@@ -107,6 +107,18 @@ def test_deepagents_runner_verifies_and_returns_revised_report(monkeypatch):
     assert res.report == "# Full revised report"
 
 
+def test_verify_and_revise_reports_judgment_via_callback():
+    model = make_fake_model([
+        '{"key_points": ["a"]}',
+        '{"score": 0.2, "failure_tags": ["weak_source"], "evidence": {}}',
+    ])
+    draft = {"messages": [], "files": {"/report.md": {"content": "thin"}}}
+    seen = []
+    _verify_and_revise(draft, "q", model=model, threshold=0.7, max_retries=1,
+                       revise=lambda s: draft, on_judgment=lambda j, r: seen.append(j))
+    assert seen and seen[0].failure_tags == ["weak_source"]
+
+
 def test_deepagents_runner_skips_verification_when_disabled(monkeypatch):
     draft = {"messages": [], "files": {"/report.md": {"content": "thin draft"}}}
     agent = _FakeAgent([draft])

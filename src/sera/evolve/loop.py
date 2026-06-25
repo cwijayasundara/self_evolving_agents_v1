@@ -8,7 +8,7 @@ from sera.harness.schema import Harness
 
 
 def self_harness_loop(h0, in_tasks, out_tasks, *, model, tools, cache_dir, runs_dir,
-                      threshold, rounds, k, runner=None) -> Harness:
+                      threshold, rounds, k, runner=None, extra_records=()) -> Harness:
     harness = h0
     save_harness(harness, 0, runs_dir)
     for t in range(rounds):
@@ -16,7 +16,9 @@ def self_harness_loop(h0, in_tasks, out_tasks, *, model, tools, cache_dir, runs_
                            cache_dir=cache_dir, threshold=threshold, runner=runner)
         base_ho = evaluate(harness, out_tasks, model=model, tools=tools,
                            cache_dir=cache_dir, threshold=threshold, runner=runner)
-        bundle = build_evidence_bundle(base_in.records)
+        # Mine held-in eval failures plus any real `sera run` failures (the bridge):
+        # both inform WHAT to fix; the held-out delta below still gates what is kept.
+        bundle = build_evidence_bundle(list(base_in.records) + list(extra_records))
         if not bundle:
             append_audit({"round": t, "decision": "stop", "reason": "no failures"}, runs_dir)
             break

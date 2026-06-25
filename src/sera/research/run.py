@@ -27,7 +27,8 @@ def _cache_path(cache_dir: Path, harness: Harness, question_id: str) -> Path:
 
 
 def run_research(question_id, question, harness, *, model, tools, cache_dir, runner=None,
-                 progress=None, verify=False, threshold=0.7, memory=None) -> RunResult:
+                 progress=None, verify=False, threshold=0.7, memory=None,
+                 runs_dir=None) -> RunResult:
     path = _cache_path(cache_dir, harness, question_id)
     if path.exists():
         if progress:
@@ -37,9 +38,18 @@ def run_research(question_id, question, harness, *, model, tools, cache_dir, run
     context = memory.recall_block() if memory is not None else ""
     if context and progress:
         progress(f"  ⟐ recalled {len(memory.prefs())} memory item(s)")
+    on_judgment = None
+    if runs_dir is not None:
+        def on_judgment(judgment, result):  # log real failures for `evolve` to mine
+            from sera.evolve.runtime import log_runtime_failure
+            if not judgment.passed and progress:
+                progress(f"  ⤳ logged runtime failure for evolve ({question_id})")
+            log_runtime_failure(runs_dir, task_id=question_id, question=question,
+                                judgment=judgment, tool_calls=result.trace.tool_calls)
     if runner is None:
         result = deepagents_runner(question, harness, model, tools, progress=progress,
-                                   verify=verify, threshold=threshold, context=context)
+                                   verify=verify, threshold=threshold, context=context,
+                                   on_judgment=on_judgment)
     else:
         result = runner(question, harness, model, tools)
     path.write_text(json.dumps({"report": result.report, "trace": asdict(result.trace)}))
@@ -47,7 +57,8 @@ def run_research(question_id, question, harness, *, model, tools, cache_dir, run
 
 
 def deepagents_runner(question, harness, model, tools, *, progress=None,
-                      verify=False, threshold=0.7, max_retries=1, context="") -> RunResult:
+                      verify=False, threshold=0.7, max_retries=1, context="",
+                      on_judgment=None) -> RunResult:
     from sera.harness.builder import build_research_agent
 
     agent = build_research_agent(harness, model=model, tools=tools)
@@ -64,7 +75,8 @@ def deepagents_runner(question, harness, model, tools, *, progress=None,
     out = run_once({"messages": [{"role": "user", "content": content}]})
     if verify:
         out = _verify_and_revise(out, question, model=model, threshold=threshold,
-                                 max_retries=max_retries, revise=run_once, progress=progress)
+                                 max_retries=max_retries, revise=run_once, progress=progress,
+                                 on_judgment=on_judgment)
     messages = out.get("messages", [])
     report = _extract_report(out, messages)
     trace = _extract_trace(out, messages)
@@ -72,11 +84,13 @@ def deepagents_runner(question, harness, model, tools, *, progress=None,
 
 
 def _verify_and_revise(out, question, *, model, threshold, max_retries, revise,
-                       progress=None) -> dict:
+                       progress=None, on_judgment=None) -> dict:
     """Grade the current report against a self-generated rubric; if it falls short,
     ask the agent to revise (up to `max_retries` times). `revise(state) -> out` runs
-    the agent on an augmented state. Verification never aborts a run: any failure to
-    generate a rubric or judge degrades to returning the report as-is."""
+    the agent on an augmented state. `on_judgment(judgment, result)`, if given, is
+    called with each computed judgment (used to log real failures for evolve).
+    Verification never aborts a run: any failure to generate a rubric or judge
+    degrades to returning the report as-is."""
     from sera.eval.judge import judge_report
     from sera.research.verify import RubricTask, build_revision_instruction, generate_rubric
 
@@ -90,6 +104,8 @@ def _verify_and_revise(out, question, *, model, threshold, max_retries, revise,
                                     model=model, threshold=threshold)
         except Exception:  # rubric/judge failure must not break the run
             break
+        if on_judgment is not None:
+            on_judgment(judgment, result)
         if judgment.passed:
             if progress:
                 progress(f"  ✓ self-check: scored {judgment.score:.2f} ≥ {threshold:.2f}")
