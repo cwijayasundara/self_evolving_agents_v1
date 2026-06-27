@@ -48,6 +48,40 @@ def test_stream_surfaces_subagent_activity():
     assert out == {"messages": [delegate, final_parent]}
 
 
+def test_stream_returns_last_parent_state_on_graph_recursion_limit():
+    partial_parent = _AI(content="partial report")
+
+    class FakeAgent:
+        def stream(self, inp, config, stream_mode, subgraphs):
+            from langgraph.errors import GraphRecursionError
+            yield (), {"messages": [partial_parent]}
+            raise GraphRecursionError("recursion limit reached")
+
+    lines = []
+    out = _stream_with_progress(FakeAgent(), {"messages": []}, {}, lines.append)
+
+    assert out == {"messages": [partial_parent]}
+    assert any("recursion limit" in line for line in lines)
+
+
+def test_stream_returns_last_parent_state_on_timeout():
+    parent = _AI(content="partial report")
+    calls = iter([0.0, 2.0])
+
+    class FakeAgent:
+        def stream(self, inp, config, stream_mode, subgraphs):
+            yield (), {"messages": [parent]}
+
+    lines = []
+    out = _stream_with_progress(
+        FakeAgent(), {"messages": []}, {}, lines.append,
+        timeout_seconds=1.0, clock=lambda: next(calls),
+    )
+
+    assert out == {"messages": [parent]}
+    assert any("time limit" in line for line in lines)
+
+
 def make_runner(calls):
     def runner(question, harness, model, tools):
         calls.append(question)

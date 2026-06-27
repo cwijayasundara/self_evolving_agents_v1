@@ -90,6 +90,23 @@ def test_verify_and_revise_degrades_gracefully_on_bad_model_output():
     assert out is draft
 
 
+def test_verify_and_revise_degrades_gracefully_when_revision_errors():
+    model = make_fake_model([
+        '{"key_points": ["a"]}',
+        '{"score": 0.2, "failure_tags": ["shallow_coverage"], "evidence": {}}',
+    ])
+    draft = {"messages": [], "files": {"/report.md": {"content": "thin report"}}}
+
+    def revise(_state):
+        from langgraph.errors import GraphRecursionError
+        raise GraphRecursionError("recursion limit reached")
+
+    out = _verify_and_revise(draft, "What is X?", model=model, threshold=0.7,
+                             max_retries=1, revise=revise)
+
+    assert out is draft
+
+
 def test_deepagents_runner_verifies_and_returns_revised_report(monkeypatch):
     """End-to-end wiring: a weak first draft is judged and revised before return."""
     draft = {"messages": [], "files": {"/report.md": {"content": "thin draft"}}}

@@ -7,14 +7,19 @@ from sera.harness.registry import append_audit, save_harness
 from sera.harness.schema import Harness
 
 
+def _tools_for(tools, harness):
+    return tools(harness) if callable(tools) else tools
+
+
 def self_harness_loop(h0, in_tasks, out_tasks, *, model, tools, cache_dir, runs_dir,
                       threshold, rounds, k, runner=None, extra_records=()) -> Harness:
     harness = h0
     save_harness(harness, 0, runs_dir)
     for t in range(rounds):
-        base_in = evaluate(harness, in_tasks, model=model, tools=tools,
+        active_tools = _tools_for(tools, harness)
+        base_in = evaluate(harness, in_tasks, model=model, tools=active_tools,
                            cache_dir=cache_dir, threshold=threshold, runner=runner)
-        base_ho = evaluate(harness, out_tasks, model=model, tools=tools,
+        base_ho = evaluate(harness, out_tasks, model=model, tools=active_tools,
                            cache_dir=cache_dir, threshold=threshold, runner=runner)
         # Mine held-in eval failures plus any real `sera run` failures (the bridge):
         # both inform WHAT to fix; the held-out delta below still gates what is kept.
@@ -26,9 +31,10 @@ def self_harness_loop(h0, in_tasks, out_tasks, *, model, tools, cache_dir, runs_
         accepted = []
         for edit in proposals:
             candidate = apply_edit(harness, edit)
-            cand_in = evaluate(candidate, in_tasks, model=model, tools=tools,
+            candidate_tools = _tools_for(tools, candidate)
+            cand_in = evaluate(candidate, in_tasks, model=model, tools=candidate_tools,
                                cache_dir=cache_dir, threshold=threshold, runner=runner)
-            cand_ho = evaluate(candidate, out_tasks, model=model, tools=tools,
+            cand_ho = evaluate(candidate, out_tasks, model=model, tools=candidate_tools,
                                cache_dir=cache_dir, threshold=threshold, runner=runner)
             d_in = cand_in.passed - base_in.passed
             d_ho = cand_ho.passed - base_ho.passed

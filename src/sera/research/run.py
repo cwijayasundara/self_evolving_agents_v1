@@ -1,4 +1,5 @@
 import json
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -28,7 +29,7 @@ def _cache_path(cache_dir: Path, harness: Harness, question_id: str) -> Path:
 
 def run_research(question_id, question, harness, *, model, tools, cache_dir, runner=None,
                  progress=None, verify=False, threshold=0.7, memory=None,
-                 runs_dir=None) -> RunResult:
+                 runs_dir=None, timeout_seconds: float | None = None) -> RunResult:
     path = _cache_path(cache_dir, harness, question_id)
     if path.exists():
         if progress:
@@ -49,7 +50,8 @@ def run_research(question_id, question, harness, *, model, tools, cache_dir, run
     if runner is None:
         result = deepagents_runner(question, harness, model, tools, progress=progress,
                                    verify=verify, threshold=threshold, context=context,
-                                   on_judgment=on_judgment)
+                                   on_judgment=on_judgment,
+                                   timeout_seconds=timeout_seconds)
     else:
         result = runner(question, harness, model, tools)
     path.write_text(json.dumps({"report": result.report, "trace": asdict(result.trace)}))
@@ -58,16 +60,18 @@ def run_research(question_id, question, harness, *, model, tools, cache_dir, run
 
 def deepagents_runner(question, harness, model, tools, *, progress=None,
                       verify=False, threshold=0.7, max_retries=1, context="",
-                      on_judgment=None) -> RunResult:
+                      on_judgment=None, timeout_seconds: float | None = None) -> RunResult:
     from sera.harness.builder import build_research_agent
 
     agent = build_research_agent(harness, model=model, tools=tools)
     config = {"recursion_limit": harness.runtime_policy["recursion_limit"]}
 
     def run_once(state):
-        if progress is None:
+        if progress is None and timeout_seconds is None:
             return agent.invoke(state, config=config)
-        return _stream_with_progress(agent, state, config, progress)
+        stream_progress = progress if progress is not None else (lambda _msg: None)
+        return _stream_with_progress(agent, state, config, stream_progress,
+                                     timeout_seconds=timeout_seconds)
 
     # Memory context (instance facts/preferences) is prepended to the first turn;
     # the bare `question` is kept for the verify rubric so the self-check stays on-topic.
@@ -115,11 +119,21 @@ def _verify_and_revise(out, question, *, model, threshold, max_retries, revise,
         instruction = build_revision_instruction(question, rubric, judgment)
         state = {"messages": list(messages) + [{"role": "user", "content": instruction}],
                  "files": out.get("files", {})}
-        out = revise(state)
+        try:
+            out = revise(state)
+        except Exception as e:  # revision failure must not discard the original report
+            if progress:
+                progress(f"  ! self-check revision failed: {type(e).__name__}; using draft report")
+            break
     return out
 
 
-def _stream_with_progress(agent, inp, config, progress) -> dict:
+def _is_graph_recursion_error(exc: Exception) -> bool:
+    return type(exc).__name__ == "GraphRecursionError"
+
+
+def _stream_with_progress(agent, inp, config, progress, *, timeout_seconds: float | None = None,
+                          clock=None) -> dict:
     """Stream parent + subagent activity live, returning the final parent state.
 
     deepagents runs each subagent (the `task` tool) as a nested subgraph. A
@@ -134,15 +148,26 @@ def _stream_with_progress(agent, inp, config, progress) -> dict:
     namespace (()) is the authoritative final state used for report extraction.
     """
     out, seen = {}, {}
+    clock = clock or time.monotonic
+    deadline = None if timeout_seconds is None else clock() + timeout_seconds
     progress("starting research…")
-    for ns, snapshot in agent.stream(inp, config=config, stream_mode="values", subgraphs=True):
-        if ns == ():
-            out = snapshot
-        messages = snapshot.get("messages", [])
-        start = seen.get(ns, 0)
-        for m in messages[start:]:
-            _emit_progress(m, progress, indent=bool(ns))
-        seen[ns] = len(messages)
+    try:
+        for ns, snapshot in agent.stream(inp, config=config, stream_mode="values", subgraphs=True):
+            if ns == ():
+                out = snapshot
+            messages = snapshot.get("messages", [])
+            start = seen.get(ns, 0)
+            for m in messages[start:]:
+                _emit_progress(m, progress, indent=bool(ns))
+            seen[ns] = len(messages)
+            if deadline is not None and clock() >= deadline and out:
+                progress("  ! time limit reached; using the latest partial report")
+                return out
+    except Exception as e:
+        if _is_graph_recursion_error(e) and out:
+            progress("  ! recursion limit reached; using the latest partial report")
+            return out
+        raise
     return out
 
 

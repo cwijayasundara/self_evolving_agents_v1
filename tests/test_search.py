@@ -1,9 +1,14 @@
 # tests/test_search.py
 from pathlib import Path
 from sera.tools.search import web_search, fetch_page, MockBackend, SearchResult
+from sera.config import load_settings
+from sera.tools.search import make_tools
 
 CORPUS = {
-    "python gil": [SearchResult("GIL", "https://ex.com/gil", "the global lock")],
+    "python gil": [
+        SearchResult("GIL", "https://ex.com/gil", "the global lock"),
+        SearchResult("Extra", "https://ex.com/extra", "second result"),
+    ],
     "https://ex.com/gil": "The GIL is a mutex protecting Python objects.",
 }
 
@@ -11,6 +16,17 @@ def test_mock_search_returns_results(tmp_path: Path):
     be = MockBackend(CORPUS)
     out = web_search("python gil", max_results=5, cache_dir=tmp_path, backend=be)
     assert out[0].url == "https://ex.com/gil"
+
+def test_make_tools_uses_harness_max_results_policy(tmp_path: Path):
+    settings = load_settings(mock=True)
+    settings = settings.__class__(**{**settings.__dict__, "cache_dir": tmp_path})
+    be = MockBackend(CORPUS)
+    search_tool, _ = make_tools(settings, be, max_results=1)
+
+    out = search_tool.invoke({"query": "python gil"})
+
+    assert "https://ex.com/gil" in out
+    assert "https://ex.com/extra" not in out
 
 def test_fetch_is_cached(tmp_path: Path):
     be = MockBackend(CORPUS)

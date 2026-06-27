@@ -85,14 +85,14 @@ def fetch_page(url, *, cache_dir, backend) -> str:
     return text
 
 
-def make_tools(settings, backend) -> list:
+def make_tools(settings, backend, *, max_results: int | None = None) -> list:
     cache_dir = settings.cache_dir
-    max_results = 8
+    result_limit = 8 if max_results is None else int(max_results)
 
     @tool
     def web_search_tool(query: str) -> str:
         """Search the web (DuckDuckGo). Returns titled results with URLs and snippets."""
-        results = web_search(query, max_results=max_results, cache_dir=cache_dir, backend=backend)
+        results = web_search(query, max_results=result_limit, cache_dir=cache_dir, backend=backend)
         return "\n\n".join(f"{r.title}\n{r.url}\n{r.snippet}" for r in results) or "No results."
 
     @tool
