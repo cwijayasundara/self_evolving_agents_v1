@@ -1,5 +1,6 @@
 # tests/test_cli.py
 import app
+import sera.cli as cli
 from sera.cli import main
 
 
@@ -35,6 +36,43 @@ def test_run_and_evolve_mock_runs_question_then_gated_loop(capsys):
     assert rc == 0
     assert "Question: What is the Python GIL?" in captured.out
     assert "Final harness:" in captured.out
+
+
+def test_run_and_evolve_defaults_to_no_research_timeout(monkeypatch):
+    seen = {}
+
+    def fake_run_research(*args, **kwargs):
+        seen["timeout_seconds"] = kwargs["timeout_seconds"]
+        from sera.research.run import RunResult, Trace
+        return RunResult(report="report", trace=Trace())
+
+    monkeypatch.setattr(cli, "run_research", fake_run_research)
+    monkeypatch.setattr(cli, "_evolve_harness", lambda *args, **kwargs: None)
+
+    rc = main(["run-and-evolve", "What is SpaceX doing?", "--mock", "--quiet"])
+
+    assert rc == 0
+    assert seen["timeout_seconds"] is None
+
+
+def test_run_and_evolve_honors_explicit_research_timeout(monkeypatch):
+    seen = {}
+
+    def fake_run_research(*args, **kwargs):
+        seen["timeout_seconds"] = kwargs["timeout_seconds"]
+        from sera.research.run import RunResult, Trace
+        return RunResult(report="report", trace=Trace())
+
+    monkeypatch.setattr(cli, "run_research", fake_run_research)
+    monkeypatch.setattr(cli, "_evolve_harness", lambda *args, **kwargs: None)
+
+    rc = main([
+        "run-and-evolve", "What is SpaceX doing?", "--mock", "--quiet",
+        "--timeout-seconds", "300",
+    ])
+
+    assert rc == 0
+    assert seen["timeout_seconds"] == 300.0
 
 
 def test_app_py_exposes_python_file_entrypoint(capsys):

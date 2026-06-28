@@ -19,6 +19,7 @@ class Trace:
 class RunResult:
     report: str
     trace: Trace
+    complete: bool = True
 
 
 def _cache_path(cache_dir: Path, harness: Harness, question_id: str) -> Path:
@@ -35,7 +36,8 @@ def run_research(question_id, question, harness, *, model, tools, cache_dir, run
         if progress:
             progress(f"(cached) {path.name}")
         raw = json.loads(path.read_text())
-        return RunResult(report=raw["report"], trace=Trace(**raw["trace"]))
+        return RunResult(report=raw["report"], trace=Trace(**raw["trace"]),
+                         complete=raw.get("complete", True))
     context = memory.recall_block() if memory is not None else ""
     if context and progress:
         progress(f"  ⟐ recalled {len(memory.prefs())} memory item(s)")
@@ -54,7 +56,9 @@ def run_research(question_id, question, harness, *, model, tools, cache_dir, run
                                    timeout_seconds=timeout_seconds)
     else:
         result = runner(question, harness, model, tools)
-    path.write_text(json.dumps({"report": result.report, "trace": asdict(result.trace)}))
+    if result.complete:
+        path.write_text(json.dumps({"report": result.report, "trace": asdict(result.trace),
+                                    "complete": result.complete}))
     return result
 
 
@@ -77,14 +81,19 @@ def deepagents_runner(question, harness, model, tools, *, progress=None,
     # the bare `question` is kept for the verify rubric so the self-check stays on-topic.
     content = f"{context}\n\n{question}" if context else question
     out = run_once({"messages": [{"role": "user", "content": content}]})
-    if verify:
+    if verify and not _incomplete_reason(out):
         out = _verify_and_revise(out, question, model=model, threshold=threshold,
                                  max_retries=max_retries, revise=run_once, progress=progress,
                                  on_judgment=on_judgment)
     messages = out.get("messages", [])
     report = _extract_report(out, messages)
     trace = _extract_trace(out, messages)
-    return RunResult(report=report, trace=trace)
+    return RunResult(report=report, trace=trace, complete=not _incomplete_reason(out))
+
+
+def _incomplete_reason(out: dict) -> str | None:
+    reason = out.get("__sera_incomplete_reason")
+    return reason if isinstance(reason, str) else None
 
 
 def _verify_and_revise(out, question, *, model, threshold, max_retries, revise,
@@ -162,10 +171,12 @@ def _stream_with_progress(agent, inp, config, progress, *, timeout_seconds: floa
             seen[ns] = len(messages)
             if deadline is not None and clock() >= deadline and out:
                 progress("  ! time limit reached; using the latest partial report")
+                out["__sera_incomplete_reason"] = "timeout"
                 return out
     except Exception as e:
         if _is_graph_recursion_error(e) and out:
             progress("  ! recursion limit reached; using the latest partial report")
+            out["__sera_incomplete_reason"] = "recursion_limit"
             return out
         raise
     return out

@@ -131,6 +131,13 @@ python app.py evolve --rounds 2 --proposals 3
 python app.py run-and-evolve "What is going on with SpaceX stock price?" --rounds 1 --proposals 3
 ```
 
+`run-and-evolve` lets the research run complete by default before starting
+evolution. For a bounded exploratory run, pass an explicit cap:
+
+```bash
+python app.py run-and-evolve "What is going on with SpaceX stock price?" --timeout-seconds 300 --rounds 1 --proposals 3
+```
+
 Store a durable user preference:
 
 ```bash

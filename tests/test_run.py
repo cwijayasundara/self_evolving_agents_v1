@@ -60,7 +60,8 @@ def test_stream_returns_last_parent_state_on_graph_recursion_limit():
     lines = []
     out = _stream_with_progress(FakeAgent(), {"messages": []}, {}, lines.append)
 
-    assert out == {"messages": [partial_parent]}
+    assert out["messages"] == [partial_parent]
+    assert out["__sera_incomplete_reason"] == "recursion_limit"
     assert any("recursion limit" in line for line in lines)
 
 
@@ -78,7 +79,8 @@ def test_stream_returns_last_parent_state_on_timeout():
         timeout_seconds=1.0, clock=lambda: next(calls),
     )
 
-    assert out == {"messages": [parent]}
+    assert out["messages"] == [parent]
+    assert out["__sera_incomplete_reason"] == "timeout"
     assert any("time limit" in line for line in lines)
 
 
@@ -106,6 +108,24 @@ def test_run_is_cached_by_harness_and_question(tmp_path):
     run_research("q1", "What is X?", h, model=None, tools=[], cache_dir=tmp_path, runner=runner)
     run_research("q1", "What is X?", h, model=None, tools=[], cache_dir=tmp_path, runner=runner)
     assert len(calls) == 1  # second call served from cache
+
+
+def test_incomplete_run_result_is_not_cached(tmp_path):
+    calls = []
+
+    def runner(question, harness, model, tools):
+        calls.append(question)
+        return RunResult(report=f"partial {len(calls)}", trace=Trace(), complete=False)
+
+    h = initial_harness()
+    first = run_research("q1", "What is X?", h, model=None, tools=[],
+                         cache_dir=tmp_path, runner=runner)
+    second = run_research("q1", "What is X?", h, model=None, tools=[],
+                          cache_dir=tmp_path, runner=runner)
+
+    assert first.report == "partial 1"
+    assert second.report == "partial 2"
+    assert len(calls) == 2
 
 
 def test_extract_trace_handles_dict_and_object_tool_calls():

@@ -92,8 +92,8 @@ def main(argv=None) -> int:
                           help="suppress live progress (stderr); only print the final report and harness summary")
     p_run_eu.add_argument("--no-verify", action="store_true",
                           help="skip the runtime self-check + one-pass revision (faster, cheaper)")
-    p_run_eu.add_argument("--timeout-seconds", type=float, default=180.0,
-                          help="maximum wall-clock seconds for the research run before returning the latest partial report")
+    p_run_eu.add_argument("--timeout-seconds", type=float, default=None,
+                          help="optional maximum wall-clock seconds for the research run before returning the latest partial report")
     p_run_eu.add_argument("--rounds", type=int, default=1)
     p_run_eu.add_argument("--proposals", type=int, default=3)
 
