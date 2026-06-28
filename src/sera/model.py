@@ -10,14 +10,14 @@ def make_model(settings: Settings) -> BaseChatModel:
         # Deterministic stand-in; real callers in mock mode should inject scripted
         # fakes via make_fake_model. This default avoids accidental network use.
         return FakeListChatModel(responses=["mock-response"])
-    if not settings.openrouter_api_key:
-        raise RuntimeError("OPENROUTER_API_KEY is required for non-mock runs")
+    if not settings.openai_api_key:
+        raise RuntimeError("OPENAI_API_KEY is required for non-mock runs")
     from langchain_openai import ChatOpenAI
 
     return ChatOpenAI(
         model=settings.model_id,
-        base_url=settings.openrouter_base_url,
-        api_key=settings.openrouter_api_key,
+        base_url=settings.openai_base_url,
+        api_key=settings.openai_api_key,
         temperature=0.0,
     )
 

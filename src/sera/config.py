@@ -10,8 +10,8 @@ _ROOT = Path(__file__).resolve().parents[2]
 @dataclass(frozen=True)
 class Settings:
     model_id: str
-    openrouter_api_key: str | None
-    openrouter_base_url: str
+    openai_api_key: str | None
+    openai_base_url: str
     mock: bool
     pass_threshold: float
     runs_dir: Path
@@ -28,9 +28,9 @@ def load_settings(*, mock: bool = False, env_file: Path | None = None) -> Settin
         return os.environ.get(key, file_vals.get(key, default))
 
     return Settings(
-        model_id=_get("SERA_MODEL_ID", "z-ai/glm-5.2"),
-        openrouter_api_key=_get("OPENROUTER_API_KEY"),
-        openrouter_base_url="https://openrouter.ai/api/v1",
+        model_id=_get("SERA_MODEL_ID", "gpt-5.6-luna"),
+        openai_api_key=_get("OPENAI_API_KEY"),
+        openai_base_url=_get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
         mock=mock,
         pass_threshold=0.7,
         runs_dir=_ROOT / "runs",

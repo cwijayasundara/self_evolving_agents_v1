@@ -9,11 +9,10 @@ def test_fake_model_cycles_responses():
     assert out2 == "beta"
 
 
-def test_make_model_routes_any_openrouter_id(monkeypatch):
-    """Any OpenRouter model id (e.g. Qwen) flows through make_model unchanged,
-    so model selection is purely SERA_MODEL_ID config."""
-    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
-    monkeypatch.setenv("SERA_MODEL_ID", "qwen/qwen3.7-max")
+def test_make_model_uses_openai_api_directly(monkeypatch):
+    """Model selection flows through SERA_MODEL_ID and uses OpenAI directly."""
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("SERA_MODEL_ID", "gpt-5.6-luna")
     model = make_model(load_settings())
-    assert model.model_name == "qwen/qwen3.7-max"
-    assert "openrouter.ai" in str(model.openai_api_base)
+    assert model.model_name == "gpt-5.6-luna"
+    assert str(model.openai_api_base).rstrip("/") == "https://api.openai.com/v1"

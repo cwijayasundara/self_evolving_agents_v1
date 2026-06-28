@@ -3,8 +3,8 @@ import os
 import pytest
 
 pytestmark = pytest.mark.skipif(
-    not os.environ.get("OPENROUTER_API_KEY") or os.environ.get("SERA_LIVE") != "1",
-    reason="set OPENROUTER_API_KEY and SERA_LIVE=1 to run the live smoke test",
+    not os.environ.get("OPENAI_API_KEY") or os.environ.get("SERA_LIVE") != "1",
+    reason="set OPENAI_API_KEY and SERA_LIVE=1 to run the live smoke test",
 )
 
 def test_live_single_research_run():

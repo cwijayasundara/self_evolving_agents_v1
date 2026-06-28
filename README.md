@@ -88,7 +88,7 @@ independently while sharing validated memory and skills.
 - Test suite under `tests/`
 - DeepAgents dependency: `deepagents>=0.6.11,<0.7`
 - DuckDuckGo search dependency: `ddgs`
-- OpenRouter-compatible model configuration in `.env.example`
+- Direct OpenAI model configuration in `.env.example`
 
 ## Install
 
@@ -100,7 +100,7 @@ python3 -m venv .venv          # requires Python >= 3.11
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
 python -m pip install --upgrade pip
 pip install -e ".[dev]"
-cp .env.example .env           # add OPENROUTER_API_KEY for live runs
+cp .env.example .env           # add OPENAI_API_KEY for live runs
 ```
 
 Re-activate the venv in each new shell before running `python app.py ...` or
@@ -116,14 +116,14 @@ python app.py run "What is the Python GIL?" --mock
 python app.py run-and-evolve "What is the Python GIL?" --mock --rounds 1 --proposals 1
 ```
 
-Live runs use OpenRouter. Put your key in `.env` or export it:
+Live runs use the OpenAI API directly. Put your key in `.env` or export it:
 
 ```bash
 # .env
-# OPENROUTER_API_KEY=sk-or-...
-# SERA_MODEL_ID=z-ai/glm-5.2
+# OPENAI_API_KEY=sk-...
+# SERA_MODEL_ID=gpt-5.6-luna
 
-export OPENROUTER_API_KEY=sk-or-...
+export OPENAI_API_KEY=sk-...
 
 python app.py run "What caused the 2008 financial crisis?"
 python app.py eval --split all
@@ -201,7 +201,7 @@ python app.py run-and-evolve "What is the Python GIL?" --mock --rounds 1 --propo
 Live integration check:
 
 ```bash
-SERA_LIVE=1 OPENROUTER_API_KEY=sk-or-... pytest tests/test_integration_live.py
+SERA_LIVE=1 OPENAI_API_KEY=sk-... pytest tests/test_integration_live.py
 ```
 
 After an evolution run, inspect:
